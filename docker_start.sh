@@ -1,6 +1,10 @@
 #!/bin/bash
 
-chown airflow /opt/airflow/logs
+RUN_AS_ROOT=0
+if [[ "$(id -u)" == "0" ]]; then
+    RUN_AS_ROOT=1
+    chown airflow /opt/airflow/logs
+fi
 
 if [[ -d "/custom_config" ]] && [[ "${DEV_ENV:-false}" != "true" ]]
 then
@@ -17,4 +21,8 @@ then
   sed -i "s/scheduler_idle_sleep_time = 1/scheduler_idle_sleep_time = 0.1/g" /opt/airflow/airflow.cfg
 fi
 
-gosu airflow /entrypoint "${@}"
+if [[ "${RUN_AS_ROOT}" == "1" ]]; then
+    gosu airflow /entrypoint "${@}"
+else
+    exec /entrypoint "${@}"
+fi

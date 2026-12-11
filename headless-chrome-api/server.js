@@ -251,6 +251,6 @@ async function ssr(url, js = false, viewport = null) {
 }
 
 
-app.listen(port, () => {
+app.listen(port, "0.0.0.0", () => {
     console.log(`Headless chrome api listening on port ${port}!`)
 })
