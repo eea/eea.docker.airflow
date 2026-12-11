@@ -1,6 +1,5 @@
-elasticsearch>=7.7,<=7.10.1
+elasticsearch>=8.10,<10
 eea.rabbitmq.client
-apache-airflow[sentry]
 ultimate-sitemap-parser
 unidecode
 trafilatura

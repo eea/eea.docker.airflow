@@ -36,8 +36,8 @@
 #                        much smaller.
 #
 # Use the same builder frontend version for everyone
-ARG AIRFLOW_EXTRAS="aiobotocore,amazon,async,celery,cncf-kubernetes,common-io,docker,elasticsearch,fab,ftp,google,google-auth,graphviz,grpc,hashicorp,http,ldap,microsoft-azure,mysql,odbc,openlineage,pandas,postgres,redis,sendgrid,sftp,slack,snowflake,ssh,statsd,uv,virtualenv"
-ARG ADDITIONAL_AIRFLOW_EXTRAS=""
+ARG AIRFLOW_EXTRAS="aiobotocore,amazon,async,celery,cncf-kubernetes,common-io,common-messaging,docker,elasticsearch,fab,ftp,git,google,google-auth,graphviz,grpc,hashicorp,http,ldap,microsoft-azure,odbc,openlineage,opensearch,pandas,postgres,redis,sendgrid,sftp,slack,snowflake,ssh,statsd,uv"
+ARG ADDITIONAL_AIRFLOW_EXTRAS="sentry"
 ARG ADDITIONAL_PYTHON_DEPS=""
 
 ARG AIRFLOW_HOME=/opt/airflow
@@ -45,12 +45,12 @@ ARG AIRFLOW_UID="50000"
 ARG AIRFLOW_USER_HOME_DIR=/home/airflow
 
 # latest released version here
-ARG AIRFLOW_VERSION="2.9.0"
+ARG AIRFLOW_VERSION="3.4.0"
 
-ARG PYTHON_BASE_IMAGE="python:3.8-slim-bullseye"
+ARG PYTHON_BASE_IMAGE="python:3.13-slim-trixie"
 
-ARG AIRFLOW_PIP_VERSION=24.0
-ARG AIRFLOW_UV_VERSION=0.1.32
+ARG AIRFLOW_PIP_VERSION=26.2.2
+ARG AIRFLOW_UV_VERSION=0.13.6
 ARG AIRFLOW_USE_UV="false"
 ARG UV_HTTP_TIMEOUT="300"
 ARG AIRFLOW_IMAGE_REPOSITORY="https://github.com/apache/airflow"
@@ -108,9 +108,9 @@ function get_dev_apt_deps() {
     if [[ "${DEV_APT_DEPS=}" == "" ]]; then
         DEV_APT_DEPS="apt-transport-https apt-utils build-essential ca-certificates dirmngr \
 freetds-bin freetds-dev git graphviz graphviz-dev krb5-user ldap-utils libev4 libev-dev libffi-dev libgeos-dev \
-libkrb5-dev libldap2-dev libleveldb1d libleveldb-dev libsasl2-2 libsasl2-dev libsasl2-modules \
-libssl-dev libxmlsec1 libxmlsec1-dev locales lsb-release openssh-client pkgconf sasl2-bin \
-software-properties-common sqlite3 sudo unixodbc unixodbc-dev zlib1g-dev"
+        libkrb5-dev libldap2-dev libleveldb1d libleveldb-dev libsasl2-2 libsasl2-dev libsasl2-modules \
+        libssl-dev libxmlsec1 libxmlsec1-dev locales lsb-release openssh-client pkgconf sasl2-bin \
+        sqlite3 sudo unixodbc unixodbc-dev zlib1g-dev"
         export DEV_APT_DEPS
     fi
 }
@@ -126,6 +126,8 @@ function get_runtime_apt_deps() {
     echo
     if [[ "${debian_version}" == "bullseye" ]]; then
         debian_version_apt_deps="libffi7 libldap-2.4-2 libssl1.1 netcat"
+    elif [[ "${debian_version}" == "trixie" ]]; then
+        debian_version_apt_deps="libffi8 libldap2 libssl3t64 netcat-openbsd"
     else
         debian_version_apt_deps="libffi8 libldap-2.5-0 libssl3 netcat-openbsd"
     fi
@@ -136,7 +138,7 @@ function get_runtime_apt_deps() {
         RUNTIME_APT_DEPS="apt-transport-https apt-utils ca-certificates \
 curl dumb-init freetds-bin krb5-user libev4 libgeos-dev \
 ldap-utils libsasl2-2 libsasl2-modules libxmlsec1 locales ${debian_version_apt_deps} \
-lsb-release openssh-client python3-selinux rsync sasl2-bin sqlite3 sudo unixodbc"
+lsb-release openssh-client rsync sasl2-bin sqlite3 sudo unixodbc"
         export RUNTIME_APT_DEPS
     fi
 }
@@ -1058,9 +1060,6 @@ AIRFLOW_COMMAND="${1:-}"
 
 set -euo pipefail
 
-LD_PRELOAD="/usr/lib/$(uname -m)-linux-gnu/libstdc++.so.6"
-export LD_PRELOAD
-
 function run_check_with_retries {
     local cmd
     cmd="${1}"
@@ -1427,9 +1426,9 @@ ENV DEV_APT_DEPS=${DEV_APT_DEPS} \
 COPY --from=scripts install_os_dependencies.sh /scripts/docker/
 RUN bash /scripts/docker/install_os_dependencies.sh dev
 
-ARG INSTALL_MYSQL_CLIENT="true"
+ARG INSTALL_MYSQL_CLIENT="false"
 ARG INSTALL_MYSQL_CLIENT_TYPE="mariadb"
-ARG INSTALL_MSSQL_CLIENT="true"
+ARG INSTALL_MSSQL_CLIENT="false"
 ARG INSTALL_POSTGRES_CLIENT="true"
 
 ENV INSTALL_MYSQL_CLIENT=${INSTALL_MYSQL_CLIENT} \
@@ -1470,7 +1469,7 @@ ARG ADDITIONAL_AIRFLOW_EXTRAS=""
 # Allows to override constraints source
 ARG CONSTRAINTS_GITHUB_REPOSITORY="apache/airflow"
 ARG AIRFLOW_CONSTRAINTS_MODE="constraints"
-ARG AIRFLOW_CONSTRAINTS_REFERENCE=""
+ARG AIRFLOW_CONSTRAINTS_REFERENCE="constraints-3.4.0"
 ARG AIRFLOW_CONSTRAINTS_LOCATION=""
 ARG DEFAULT_CONSTRAINTS_BRANCH="constraints-main"
 
@@ -1660,9 +1659,9 @@ ARG ADDITIONAL_RUNTIME_APT_DEPS=""
 ARG RUNTIME_APT_COMMAND="echo"
 ARG ADDITIONAL_RUNTIME_APT_COMMAND=""
 ARG ADDITIONAL_RUNTIME_APT_ENV=""
-ARG INSTALL_MYSQL_CLIENT="true"
+ARG INSTALL_MYSQL_CLIENT="false"
 ARG INSTALL_MYSQL_CLIENT_TYPE="mariadb"
-ARG INSTALL_MSSQL_CLIENT="true"
+ARG INSTALL_MSSQL_CLIENT="false"
 ARG INSTALL_POSTGRES_CLIENT="true"
 
 ENV RUNTIME_APT_DEPS=${RUNTIME_APT_DEPS} \
@@ -1773,14 +1772,14 @@ WORKDIR ${AIRFLOW_HOME}
 
 EXPOSE 8080
 
-ADD ./requirements.txt /
-ADD ./docker_start.sh /
+COPY ./requirements.txt /
+COPY ./docker_start.sh /
 
 USER root
 RUN apt update && \
-    apt install git -y && \
-    apt install libmagic1 -y && \
-    apt install gosu
+    apt install -y git && \
+    apt install -y libmagic1 && \
+    apt install -y gosu
 
 USER ${AIRFLOW_UID}
 
@@ -1822,6 +1821,7 @@ LABEL org.apache.airflow.distro="debian" \
   org.opencontainers.image.description="Reference, production-ready Apache Airflow image"
 
 
-USER root
+USER ${AIRFLOW_UID}
+HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=3 CMD airflow version || exit 1
 ENTRYPOINT ["/usr/bin/dumb-init", "--", "/docker_start.sh"]
 CMD []
