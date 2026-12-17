@@ -1,4 +1,4 @@
-elasticsearch>=8.10,<10
+elasticsearch>=8.10,<9.0
 eea.rabbitmq.client
 ultimate-sitemap-parser
 unidecode
